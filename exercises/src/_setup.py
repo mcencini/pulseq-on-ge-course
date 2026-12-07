@@ -1,12 +1,3 @@
-# %% [markdown]
-# On Colab, run the next cell once per session: it installs the course
-# packages and GNU Octave (about 2 minutes). On your own computer, follow the
-# README instead and skip it.
-
-# %% tags=["install"]
-%pip install -q "pgecourse[octave] @ git+https://github.com/GEHC-External/pulseq-ge-course"
-!python -m pgecourse.colab
-
 # %%
 import numpy as np
 import pypulseq as pp

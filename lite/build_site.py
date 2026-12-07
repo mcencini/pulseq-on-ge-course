@@ -107,16 +107,6 @@ def main():
     for nb in sorted((ROOT / "exercises").glob("[0-9]*.ipynb")):
         data = json.loads(nb.read_text())
         data["metadata"]["kernelspec"] = {"name": "python", "display_name": "Python (Pyodide)", "language": "python"}
-        # The install cell (and the note before it) is for Colab only: on the
-        # site the kernel preloads every package at start-up.
-        cells = data["cells"]
-        for i, c in enumerate(cells):
-            if "install" in c.get("metadata", {}).get("tags", []):
-                drop = {i}
-                if i > 0 and cells[i - 1]["cell_type"] == "markdown":
-                    drop.add(i - 1)
-                data["cells"] = [c for j, c in enumerate(cells) if j not in drop]
-                break
         (work / "files" / nb.name).write_text(json.dumps(data, indent=1, ensure_ascii=False))
 
     pypi = work / "pypi"
