@@ -8,16 +8,16 @@ with the pge2 interpreter.
 Each notebook starts from the same 2D gradient echo (gre2d), breaks one
 pge2 design rule, shows what the checks report, and asks you to fix it.
 
-| notebook | topic |
-|---|---|
-| [00_gre2d_reference](exercises/00_gre2d_reference.ipynb) | the GE-friendly gre2d and the check chain: `pulseg.fromSeq`, `pge2.check`, `pge2.validate`, `pge2.serialize` |
-| [01_raster_time](exercises/01_raster_time.ipynb) | risk #1: pypulseq's default rasters are not GE's |
-| [02_events_in_loop](exercises/02_events_in_loop.ipynb) | risk #2: creating gradients inside the scan loop |
-| [03a_trid_gre](exercises/03a_trid_gre.ipynb) | risk #3: where TRID labels go (segment consistency and segment length) |
-| [03b_trid_mprage](exercises/03b_trid_mprage.ipynb) | risk #3 in an MPRAGE: one segment per shot vs one per kind of TR |
-| [03c_trid_multislice](exercises/03c_trid_multislice.ipynb) | risk #3 in a multislice sequence: a pure delay segment to fill the TR |
-| [04_fse_timing](exercises/04_fse_timing.ipynb) | timing: an FSE echo train in one segment, packed gradients |
-| [05_epi_timing](exercises/05_epi_timing.ipynb) | timing: an EPI train in one segment, blips in the readout ramps |
+| notebook | topic | Colab |
+|---|---|---|
+| [00_gre2d_reference](exercises/00_gre2d_reference.ipynb) | the GE-friendly gre2d and the check chain: `pulseg.fromSeq`, `pge2.check`, `pge2.validate`, `pge2.serialize` | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mcencini/pulseq-on-ge-course/blob/main/colab/00_gre2d_reference.ipynb) |
+| [01_raster_time](exercises/01_raster_time.ipynb) | risk #1: pypulseq's default rasters are not GE's | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mcencini/pulseq-on-ge-course/blob/main/colab/01_raster_time.ipynb) |
+| [02_events_in_loop](exercises/02_events_in_loop.ipynb) | risk #2: creating gradients inside the scan loop | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mcencini/pulseq-on-ge-course/blob/main/colab/02_events_in_loop.ipynb) |
+| [03a_trid_gre](exercises/03a_trid_gre.ipynb) | risk #3: where TRID labels go (segment consistency and segment length) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mcencini/pulseq-on-ge-course/blob/main/colab/03a_trid_gre.ipynb) |
+| [03b_trid_mprage](exercises/03b_trid_mprage.ipynb) | risk #3 in an MPRAGE: one segment per shot vs one per kind of TR | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mcencini/pulseq-on-ge-course/blob/main/colab/03b_trid_mprage.ipynb) |
+| [03c_trid_multislice](exercises/03c_trid_multislice.ipynb) | risk #3 in a multislice sequence: a pure delay segment to fill the TR | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mcencini/pulseq-on-ge-course/blob/main/colab/03c_trid_multislice.ipynb) |
+| [04_fse_timing](exercises/04_fse_timing.ipynb) | timing: an FSE echo train in one segment, packed gradients | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mcencini/pulseq-on-ge-course/blob/main/colab/04_fse_timing.ipynb) |
+| [05_epi_timing](exercises/05_epi_timing.ipynb) | timing: an EPI train in one segment, blips in the readout ramps | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mcencini/pulseq-on-ge-course/blob/main/colab/05_epi_timing.ipynb) |
 
 The rules themselves are in the
 [pge2 sequence design rules](https://github.com/HarmonizedMRI/SequenceExamples-GE/blob/main/pge2/docs/pge2-sequence-design-rules.md).
@@ -48,8 +48,8 @@ pge2py runs GNU Octave compiled to WebAssembly inside the browser tab; the site
 serves everything, including Python (Pyodide), and the packages are loaded
 when the notebook starts: there is no setup cell. Tested in Chrome.
 
-**Google Colab**: open a notebook in Colab and run its first code cell, which
-installs this package, pge2py and GNU Octave (about 2 minutes).
+**Google Colab**: use a notebook's badge in the table above and run its first
+code cell, which installs this package, pge2py and GNU Octave (about 2 minutes).
 
 **Your own computer**: install [GNU Octave](https://octave.org/download), then,
 in this repository,
@@ -58,8 +58,6 @@ in this repository,
 pip install -e ".[octave]" jupyterlab
 jupyter lab
 ```
-
-and skip the setup cell.
 
 ## For course authors
 
@@ -72,9 +70,9 @@ python exercises/build.py
 pytest -q
 ```
 
-`exercises/src/_setup.py` holds the setup cells shared by every notebook;
-the Colab install cell is tagged `install`: the tests skip it, and the site
-build removes it (the site preloads the packages instead).
+`build.py` writes each notebook twice: to `exercises/`, and to `colab/` with
+the install cell of `exercises/src/_colab.py`. `exercises/src/_setup.py` holds
+the setup cell shared by both.
 Solution cells carry Colab's `cellView: form`, so Colab shows them collapsed.
 "Your turn" cells are tagged `raises-exception`, so a notebook still runs top
 to bottom before the participant fills them in.
