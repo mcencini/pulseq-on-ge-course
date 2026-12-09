@@ -17,17 +17,15 @@
 # These are not the dead and ringdown times of `pp.Opts`. In Pulseq those are
 # gaps inside each block; we set them to 0 so that Pulseq does not pad every
 # block. The room is still needed: we leave it ourselves when we assemble the
-# blocks. RF and ADC also play later than their block time, by `psd_rf_wait`
-# and `psd_grd_wait` (here 100 µs, scanner dependent).
+# blocks.
 #
-# This notebook uses the MPRAGE of notebook 03b.
+# The catch: **no check sees most of this**. `pge2.check` only tests that the
+# RF ringdown ends before the segment ringdown. Overlapping windows between an
+# RF and an ADC pass every check. This notebook shows such a case, and a small
+# helper to measure the gaps yourself.
 
 # %%
 #INCLUDE _setup.py
-
-#
-# %% [markdown]
-# Events and delays as in notebook 03b.
 
 # %%
 system = pp.Opts(
@@ -45,135 +43,124 @@ system = pp.Opts(
     B0=3.0,
 )
 
-fov = (256e-3, 256e-3, 192e-3)
-nx, ny, nz = 64, 64, 4
-dwell = 16e-6
-ti = 0.9        # inversion time (s), inversion to centre of the readout train
-shot_tr = 2.3   # (s)
+# %% [markdown]
+# ## An FID sequence
+#
+# A non-selective hard pulse, the ADC straight after it (as in FID
+# spectroscopy or ultrashort-TE imaging, where every microsecond after the
+# pulse counts), a spoiler and a TR delay. One TRID per TR.
 
-rf_inv = pp.make_block_pulse(np.pi, duration=1e-3, system=system, use="inversion")
-gz_inv_spoil = pp.make_trapezoid("z", area=8 / (fov[2] / nz), system=system)
+# %%
+rf = pp.make_block_pulse(np.deg2rad(10), duration=100e-6, system=system, use="excitation")
+spoil = pp.make_trapezoid("z", area=2000, system=system)
+TRID = pp.make_label(type="SET", label="TRID", value=1)
 
-rf = pp.make_block_pulse(np.deg2rad(8), duration=100e-6, system=system, use="excitation")
-dk = 1 / np.asarray(fov)
-gx = pp.make_trapezoid("x", flat_area=nx * dk[0], flat_time=nx * dwell, system=system)
-adc = pp.make_adc(nx, duration=gx.flat_time, delay=gx.rise_time, system=system)
-gx_pre = pp.make_trapezoid("x", area=-gx.area / 2, duration=1e-3, system=system)
-gx_spoil = pp.make_trapezoid("x", area=2 * nx * dk[0], system=system)
 
-ky = (np.arange(ny) - ny / 2) * dk[1]
-kz = (np.arange(nz) - nz / 2) * dk[2]
-gy_pe = pp.make_trapezoid("y", area=np.max(np.abs(ky)), duration=1e-3, system=system)
-gz_pe = pp.make_trapezoid("z", area=np.max(np.abs(kz)), duration=1e-3, system=system)
-
-readout_tr = (
-    pp.calc_duration(rf)
-    + pp.calc_duration(gx_pre, gy_pe, gz_pe)
-    + pp.calc_duration(gx)
-    + pp.calc_duration(gx_spoil, gy_pe, gz_pe)
-)
-inv_time = pp.calc_duration(rf_inv) + pp.calc_duration(gz_inv_spoil)
-grid = system.block_duration_raster
-ti_delay = np.round((ti - inv_time - ny * readout_tr / 2) / grid) * grid
-rec_delay = np.round((shot_tr - inv_time - ti_delay - ny * readout_tr) / grid) * grid
-
-TRID = [pp.make_label(type="SET", label="TRID", value=v) for v in (1, 2, 3, 4)]
-
-def mprage(inversion_trids):
-    """MPRAGE as in notebook 03b. ``inversion_trids`` gives the TRID labels of
-    the inversion pulse and of its spoiler (None for no label)."""
-    t_inv, t_spoil = inversion_trids
+def fid(adc_delay, n_tr=16):
     seq = pp.Sequence(system)
-    rf_phase = rf_increment = 0.0
-    for iz in range(nz):
-        seq.add_block(rf_inv, *([t_inv] if t_inv else []))
-        seq.add_block(gz_inv_spoil, *([t_spoil] if t_spoil else []))
-        seq.add_block(pp.make_delay(ti_delay))
-        for iy in range(ny):
-            rf.phase_offset = adc.phase_offset = np.deg2rad(rf_phase)
-            rf_increment = (rf_increment + 117) % 360
-            rf_phase = (rf_phase + rf_increment) % 360
-            sy, sz = ky[iy] / gy_pe.area, kz[iz] / gz_pe.area
-            seq.add_block(rf, TRID[2])
-            seq.add_block(gx_pre, pp.scale_grad(gy_pe, sy), pp.scale_grad(gz_pe, sz))
-            seq.add_block(gx, adc)
-            seq.add_block(gx_spoil, pp.scale_grad(gy_pe, -sy), pp.scale_grad(gz_pe, -sz))
-        seq.add_block(pp.make_delay(rec_delay), TRID[3])
+    adc = pp.make_adc(256, dwell=10e-6, delay=adc_delay, system=system)
+    for _ in range(n_tr):
+        seq.add_block(rf, TRID)
+        seq.add_block(adc)  # starts adc_delay after the end of the pulse
+        seq.add_block(spoil)
+        seq.add_block(pp.make_delay(5e-3))
     return seq
 
 
-# %% [markdown]
-# ## The inversion pulse alone in its segment
-#
-# A TRID on the inversion pulse, and another on its spoiler: the inversion
-# pulse is now a segment of one block, and the block ends where the pulse
-# ends.
-
-# %%
-psq = pulseg.fromSeq(mprage((TRID[0], TRID[1])))
+seq = fid(adc_delay=0)
+print("Pulseq timing check passed:", seq.check_timing()[0])
+psq = pulseg.fromSeq(seq)
 print(psq)
-try:
-    pge2.check(psq, sys_ge)
-except pge2.PGE2Error as err:
-    print("pge2.check:", err)
+print(pge2.check(psq, sys_ge))
+print("pge2.validate:", pge2.validate(psq, sys_ge))
 
 # %% [markdown]
-# ## What happened
+# Every check passes. Yet the ADC starts right where the pulse ends: the 56 µs
+# RF ringdown window and the 40 µs ADC dead time window overlap completely.
+
+# %% [markdown]
+# ## Measuring the gaps
 #
-# The pulse plays `psd_rf_wait` (100 µs) after its block starts, and the
-# segment starts with its 12 µs dead time. Its 56 µs ringdown then has to end
-# before the 105 µs segment ringdown starts:
+# No check does this, so here is a small helper. It lists the RF and ADC
+# events of each segment in the order they are played, and compares the gap
+# between two consecutive events with the room their windows need: 56 + 40 µs
+# from an RF to an ADC, 56 + 72 µs between two RF pulses, 72 µs from an ADC
+# to an RF, 40 µs between two ADCs. RF and ADC are played `psd_rf_wait` and
+# `psd_grd_wait` after their block time; with different values the gaps
+# shift, so the helper takes both.
 
 # %%
-us = 1e-6
-seg_dead, seg_ringdown, rf_ringdown, psd_rf_wait = 12 * us, 105 * us, 56 * us, 100 * us
-block = pp.calc_duration(rf_inv)
-rf_end = seg_dead + psd_rf_wait + rf_inv.delay + rf_inv.shape_dur
-segment_end = seg_dead + block + seg_ringdown
-print(f"RF ends at                {rf_end / us:7.1f} us")
-print(f"RF ringdown ends at       {(rf_end + rf_ringdown) / us:7.1f} us")
-print(f"segment ringdown starts at {(segment_end - seg_ringdown) / us:6.1f} us")
+from pgecourse import played_block_starts
 
-# %% [markdown]
-# The ringdown runs 156 µs past the start of the segment ringdown.
-# Pulseq raised no error: with dead and ringdown times set to 0 in `pp.Opts`,
-# it leaves no room after the pulse.
-#
-# The start of the segment is not a problem here: the pulse plays 100 µs into
-# its block, which leaves room for the 72 µs window before it. `pge2.check`
-# does not check that window, nor the windows around the ADC, nor overlaps
-# between events: it checks only that the RF ringdown ends before the segment
-# ringdown.
+WINDOW_BEFORE = {"RF": 72e-6, "ADC": 40e-6}   # rf_dead_time, adc_dead_time
+WINDOW_AFTER = {"RF": 56e-6, "ADC": 0.0}      # rf_ringdown_time
+
+
+def ssp_gaps(seq, psd_rf_wait=100e-6, psd_grd_wait=100e-6, n_segments=1):
+    """Print the gaps between consecutive RF/ADC events in the first segment
+    instances, and whether their SSP windows fit. Returns True if all fit."""
+    starts = played_block_starts(seq)
+    keys = list(seq.block_events)
+    events, segment = [], -1
+    for i, k in enumerate(keys):
+        b = seq.get_block(k)
+        if any(lab.label == "TRID" for lab in (b.label or {}).values()):
+            segment += 1
+            if segment == n_segments:
+                break
+        if b.rf is not None:
+            t0 = starts[i] + psd_rf_wait + b.rf.delay
+            events.append(("RF", t0, t0 + b.rf.shape_dur, segment))
+        if b.adc is not None:
+            t0 = starts[i] + psd_grd_wait + b.adc.delay
+            events.append(("ADC", t0, t0 + b.adc.num_samples * b.adc.dwell, segment))
+    events.sort(key=lambda e: e[1])
+    ok = True
+    for (k1, _, end1, s1), (k2, start2, _, s2) in zip(events, events[1:]):
+        if s1 != s2:
+            continue  # different segment instances: the segment gap is in between
+        need = WINDOW_AFTER[k1] + WINDOW_BEFORE[k2]
+        gap = start2 - end1
+        fits = gap >= need - 1e-9
+        ok &= fits
+        print(f"{k1:>3} -> {k2:<3} gap {gap * 1e6:6.1f} us, needs {need * 1e6:5.1f} us  {'ok' if fits else 'OVERLAP'}")
+    return bool(ok)
+
+
+ssp_gaps(seq)
 
 # %% [markdown]
 # ## Your turn
 #
-# Give the inversion pulse room after it, without changing any event: keep
-# the spoiler (and the TI delay that follows it) in the inversion's segment.
-# Check that `pge2.check` and `pge2.validate` pass.
+# Give the ADC the room it needs after the pulse, without moving the pulse:
+# set the ADC delay so that `ssp_gaps` reports no overlap, and check that the
+# pge2 checks still pass.
 
 # %% tags=["raises-exception"]
-psq = pulseg.fromSeq(mprage((TRID[0], ...)))  # TODO: label of the spoiler block
-print(psq)
+seq = fid(adc_delay=...)  # TODO: delay of the ADC after the end of the pulse (s)
+print(ssp_gaps(seq))
+psq = pulseg.fromSeq(seq)
 print(pge2.check(psq, sys_ge))
 print("pge2.validate:", pge2.validate(psq, sys_ge))
 
 # %% cellView="form"
 # @title Solution (double-click to show the code)
-psq = pulseg.fromSeq(mprage((TRID[0], None)))  # no label: the spoiler joins the inversion
-print(psq)
+seq = fid(adc_delay=96e-6)  # rf_ringdown_time + adc_dead_time
+print(ssp_gaps(seq))
+psq = pulseg.fromSeq(seq)
 print(pge2.check(psq, sys_ge))
 print("pge2.validate:", pge2.validate(psq, sys_ge))
 
 # %% [markdown]
-# The inversion segment now holds the pulse, its spoiler and the TI delay
-# (3 blocks), and the RF ringdown falls inside the spoiler block.
+# The first point of the FID is now 96 µs later: that is the price of the
+# windows with pge2.
 
 # %% [markdown]
 # ## Take-home
 #
 # - Set the dead and ringdown times to 0 in `pp.Opts`, but leave room around
-#   RF and ADC events yourself, at segment edges and between events.
-# - A segment should not end with an RF pulse: end it with a gradient or a
-#   delay that covers the RF ringdown and the segment ringdown.
-# - `pge2.check` only checks the RF ringdown at the segment end.
+#   RF and ADC events yourself: 96 µs from an RF to an ADC, 128 µs between two
+#   RF pulses, and room at the segment edges.
+# - `pge2.check` only checks the RF ringdown at the segment end. Overlaps
+#   between RF and ADC windows pass every check: they must be right by
+#   construction.
