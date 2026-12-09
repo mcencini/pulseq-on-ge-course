@@ -36,7 +36,8 @@ def gre2d(
 
     The scan plays ``n_dummy`` dummy TRs (no ADC), then ``pislquant`` TRs
     that Auto Prescan uses to set the receive gain (ADC on, no phase
-    encoding), then the ``n`` phase-encoding lines.
+    encoding), then the ``n`` phase-encoding lines. Receive-gain and imaging
+    TRs have the same blocks and events, so they share TRID 2: two segments.
 
     Parameters
     ----------
@@ -90,7 +91,7 @@ def gre2d(
     gx_spoil = pp.make_trapezoid("x", area=2 * n * delta_k, system=system)
     gz_spoil = pp.make_trapezoid("z", area=4 / slice_thickness, system=system)
 
-    trid = {"dummy": 1, "receive_gain": 2, "acquire": 3}
+    trid = {"dummy": 1, "receive_gain": 2, "acquire": 2}
 
     rf_phase = 0.0
     rf_increment = 0.0

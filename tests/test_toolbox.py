@@ -16,12 +16,11 @@ def ge():
     return None
 
 
-def test_reference_gre2d_has_three_one_tr_segments_from_five_base_blocks(ge):
+def test_reference_gre2d_has_two_one_tr_segments_from_five_base_blocks(ge):
     report = pulseg.fromSeq(gre2d())
     assert [(s.trid, s.n_instances, s.layout) for s in report.segments] == [
         (1, 20, "ABCDd"),
-        (2, 10, "ABEDd"),
-        (3, 128, "ABEDd"),
+        (2, 138, "ABEDd"),
     ]
     assert report.n_base_blocks == 5
     assert not report.warnings

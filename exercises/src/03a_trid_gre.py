@@ -32,7 +32,7 @@ system = pp.Opts(
 )
 
 # %% [markdown]
-# Events as in notebook 00, and the three TRID labels used below.
+# Events as in notebook 00, and the TRID labels used below.
 
 # %%
 fov = 240e-3
@@ -64,7 +64,7 @@ pe_scales = pe_areas / gy_pre.area
 gx_spoil = pp.make_trapezoid("x", area=2 * n * delta_k, system=system)
 gz_spoil = pp.make_trapezoid("z", area=4 / slice_thickness, system=system)
 
-TRID = [pp.make_label(type="SET", label="TRID", value=v) for v in (1, 2, 3)]
+TRID = [pp.make_label(type="SET", label="TRID", value=v) for v in (1, 2)]
 
 # %% [markdown]
 # ## Case A: dummy TRs share the imaging TRID
@@ -151,10 +151,11 @@ print("pge2.validate:", pge2.validate(psq, sys_ge))
 # %% [markdown]
 # ## Your turn
 #
-# Label the TRs so that there are three segments, `dummy`, `receive_gain`
-# and `acquire`, each one TR long. Check that:
+# Label the TRs so that there are two segments, each one TR long: `dummy`
+# (no ADC), and one shared by the receive-gain and imaging TRs (same blocks
+# and events, ADC on). Check that:
 #
-# - `pulseg.fromSeq` reports 3 segments with 20, 10 and 128 instances;
+# - `pulseg.fromSeq` reports 2 segments with 20 and 138 instances;
 # - `pge2.check` and `pge2.validate` pass.
 
 # %% tags=["raises-exception"]
@@ -166,7 +167,7 @@ for iy in range(-n_dummy - pislquant, n):
     rf_phase = (rf_phase + rf_increment) % 360
     pe = pe_scales[iy] if iy >= 0 else 0.0
 
-    trid = ...  # TODO: TRID[0], TRID[1] or TRID[2], depending on iy
+    trid = ...  # TODO: TRID[0] or TRID[1], depending on iy
     seq.add_block(rf, gz, trid)
     seq.add_block(gx_pre, pp.scale_grad(gy_pre, pe), gz_reph)
     if iy < -pislquant:
@@ -193,10 +194,8 @@ for iy in range(-n_dummy - pislquant, n):
 
     if iy < -pislquant:
         trid = TRID[0]  # dummy
-    elif iy < 0:
-        trid = TRID[1]  # receive gain
     else:
-        trid = TRID[2]  # acquire
+        trid = TRID[1]  # receive gain and acquire
     seq.add_block(rf, gz, trid)
     seq.add_block(gx_pre, pp.scale_grad(gy_pre, pe), gz_reph)
     if iy < -pislquant:

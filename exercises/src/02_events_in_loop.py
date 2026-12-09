@@ -41,7 +41,7 @@ dwell = 20e-6
 tr_delay = 5e-3
 n_dummy = 20
 pislquant = 10
-TRID = {"dummy": 1, "receive_gain": 2, "acquire": 3}
+TRID = {"dummy": 1, "receive_gain": 2, "acquire": 2}
 
 rf, gz, _ = pp.make_sinc_pulse(
     flip_angle=np.deg2rad(6),
@@ -64,7 +64,7 @@ gz_spoil = pp.make_trapezoid("z", area=4 / slice_thickness, system=system)
 pe_areas = (np.arange(n) - n / 2) * delta_k
 
 
-def naive_gre2d():
+def naive_gre2d(pislquant=pislquant):
     seq = pp.Sequence(system)
     rf_phase = rf_increment = 0.0
     for iy in range(-n_dummy - pislquant, n):
@@ -94,42 +94,59 @@ print("Pulseq timing check passed:", seq.check_timing()[0])
 # %% [markdown]
 # ## Run the chain
 #
-# Conversion and hardware checks both pass:
+# Conversion passes, and the report looks perfectly normal: 2 segments, 5 base
+# blocks. The hardware check does not:
 
 # %%
 psq = pulseg.fromSeq(seq)
 print(psq)
-print(pge2.check(psq, sys_ge))
-
-# %% [markdown]
-# ...but validation does not:
-
-# %%
-ok = pge2.validate(psq, sys_ge)
-print("pge2.validate:", ok)
-print("\n".join(pge2.last_messages[:5]))
+try:
+    pge2.check(psq, sys_ge)
+except pge2.PGE2Error as err:
+    print("pge2.check:", err)
 
 # %% [markdown]
 # ## What happened
 #
-# Look at two phase-encoding lines. `make_trapezoid` picks the shortest
-# trapezoid for each area, so the ramp and flat-top times change from line
-# to line:
+# `make_trapezoid` picks the shortest trapezoid for each area, so the ramp and
+# flat-top times change from line to line. The receive-gain TRs have no phase
+# encoding, and the shortest trapezoid with zero area is a 4 µs triangle:
 
 # %%
-for iy in (0, n // 4, n // 2 - 1):
-    g = pp.make_trapezoid("y", area=pe_areas[iy], system=system)
+for label, area in [("receive gain", 0.0)] + [(f"line {iy}", pe_areas[iy]) for iy in (0, n // 4, n // 2 - 1)]:
+    g = pp.make_trapezoid("y", area=area, system=system)
     print(
-        f"line {iy:3d}: rise {g.rise_time * 1e6:5.0f} us, flat {g.flat_time * 1e6:5.0f} us, "
+        f"{label:>12}: rise {g.rise_time * 1e6:5.0f} us, flat {g.flat_time * 1e6:5.0f} us, "
         f"amplitude {g.amplitude / system.gamma * 1e3:6.2f} mT/m"
     )
 
 # %% [markdown]
-# The `acquire` segment was defined by its first instance, line 0. Every other
-# line is played with line 0's ramp and flat-top times, scaled to the new
-# peak amplitude, so its gradient area, and the k-space line it encodes,
-# is wrong. Nothing fails at download or during the scan; only the image is
-# wrong. That is why `pge2.validate` belongs in every workflow.
+# Receive-gain and imaging TRs share TRID 2, so segment 2 is defined by its
+# first instance: the first receive-gain TR, with that 4 µs triangle. Every
+# imaging line is then played as a 4 µs triangle scaled to its own peak
+# amplitude. `pge2.check` computes the slew rate of what is actually played,
+# not of the `.seq` file, so it catches the violation.
+#
+# ## The quiet version of the same bug
+#
+# Here we were lucky: the first instance had an extreme shape. Without the
+# receive-gain TRs, segment 2 is defined by line 0 (304 µs ramps). Every other
+# line is played with line 0's ramps, scaled to its own peak amplitude: the
+# slew rate stays within limits, but the gradient area, and the k-space line
+# it encodes, is wrong.
+
+# %%
+psq_quiet = pulseg.fromSeq(naive_gre2d(pislquant=0))
+print(psq_quiet)
+print(pge2.check(psq_quiet, sys_ge))
+print("pge2.validate:", pge2.validate(psq_quiet, sys_ge))
+print("\n".join(pge2.last_messages[:3]))
+
+# %% [markdown]
+# Conversion and hardware checks pass. Nothing would fail at download or during
+# the scan; only the image would be wrong. Only `pge2.validate`, which plays
+# every segment instance as the interpreter does and compares it with the
+# `.seq` file, catches it. That is why it belongs in every workflow.
 
 # %% [markdown]
 # ## Your turn
@@ -209,10 +226,11 @@ print("pge2.validate:", pge2.validate(psq, sys_ge))
 #
 # Make the in-loop trapezoid with a fixed duration,
 # `pp.make_trapezoid("y", area=area, duration=1e-3, system=system)`, and run
-# the chain again. With pypulseq 1.5 it validates, because a fixed duration
-# happens to give the same ramp times for every area. It still costs two extra
-# base blocks, and it depends on how a library version rounds ramp times. One
-# event, scaled in the loop, does not.
+# the chain again. You might expect the same ramp times for every area, but
+# `pge2.check` still fails: with pypulseq 1.5, the zero-area trapezoid of the
+# receive-gain TRs gets different ramps from the others. Whether in-loop
+# events happen to work depends on how a library version rounds ramp times.
+# One event, scaled in the loop, does not.
 
 # %% [markdown]
 # ## Take-home
@@ -220,5 +238,6 @@ print("pge2.validate:", pge2.validate(psq, sys_ge))
 # - Create every RF, gradient and ADC event once, before the loop.
 # - In the loop, change only amplitudes (`pp.scale_grad`), RF/ADC phase and
 #   frequency, rotations, and the length of pure delay blocks.
-# - Run `pge2.validate`: a sequence can pass every other check and still play
-#   the wrong gradients.
+# - The same mistake is caught by `pge2.check` or only by `pge2.validate`,
+#   depending on which instance comes first. Run both: a sequence can pass
+#   every other check and still play the wrong gradients.

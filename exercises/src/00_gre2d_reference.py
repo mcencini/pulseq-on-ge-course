@@ -110,21 +110,23 @@ gz_spoil = pp.make_trapezoid("z", area=4 / slice_thickness, system=system)
 # blocks as the segment's definition; later instances replay it with their
 # own amplitudes and phases.
 #
-# This scan has three kinds of TR, so three TRIDs:
+# This scan has three kinds of TR, but only two TRIDs:
 #
 # | TRID | TR | ADC |
 # |---|---|---|
 # | 1 `dummy` | approach to steady state | off |
 # | 2 `receive_gain` | Auto Prescan sets the receive gain on these (`pislquant` of them) | on, no phase encoding |
-# | 3 `acquire` | one phase-encoding line each | on |
+# | 2 `acquire` | one phase-encoding line each | on |
 #
 # Dummy and imaging TRs need different TRIDs because an ADC is present in one
-# and absent in the other (notebook 03).
+# and absent in the other (notebook 03). Receive-gain and imaging TRs have the
+# same blocks and events, ADC included: no phase encoding is just a zero
+# amplitude, so they can share a TRID.
 
 # %%
 n_dummy = 20
 pislquant = 10
-TRID = {"dummy": 1, "receive_gain": 2, "acquire": 3}
+TRID = {"dummy": 1, "receive_gain": 2, "acquire": 2}
 
 seq = pp.Sequence(system)
 rf_phase = 0.0
@@ -178,9 +180,9 @@ psq
 # %% [markdown]
 # Things to notice:
 #
-# - 790 blocks became 3 segments built from only 5 base blocks.
-# - `receive_gain` and `acquire` have the same layout `ABEDd`: same events,
-#   different TRID. That is fine; the TRID marks a distinct part of the scan.
+# - 790 blocks became 2 segments built from only 5 base blocks.
+# - Segment 2 has 138 instances: the 10 receive-gain TRs followed by the 128
+#   imaging TRs. They share layout `ABEDd`, so they share a TRID.
 # - `dummy` uses base block `C` (readout gradient alone) where the others use
 #   `E` (readout gradient with ADC).
 # - Base block `B` is the prephasing block. Its phase-encoding gradient has a

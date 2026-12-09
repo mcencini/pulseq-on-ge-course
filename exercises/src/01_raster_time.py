@@ -65,7 +65,7 @@ def gre2d(system, dwell=20e-6, fov=240e-3, n=128, slice_thickness=5e-3, n_dummy=
     gx_spoil = pp.make_trapezoid("x", area=2 * n * delta_k, system=system)
     gz_spoil = pp.make_trapezoid("z", area=4 / slice_thickness, system=system)
 
-    TRID = [pp.make_label(type="SET", label="TRID", value=v) for v in (1, 2, 3)]
+    TRID = [pp.make_label(type="SET", label="TRID", value=v) for v in (1, 2)]
 
     seq = pp.Sequence(system)
     rf_phase = rf_increment = 0.0
@@ -77,10 +77,8 @@ def gre2d(system, dwell=20e-6, fov=240e-3, n=128, slice_thickness=5e-3, n_dummy=
 
         if iy < -pislquant:
             seq.add_block(rf, gz, TRID[0])  # dummy
-        elif iy < 0:
-            seq.add_block(rf, gz, TRID[1])  # receive gain
         else:
-            seq.add_block(rf, gz, TRID[2])  # acquire
+            seq.add_block(rf, gz, TRID[1])  # receive gain and acquire
         seq.add_block(gx_pre, pp.scale_grad(gy_pre, pe), gz_reph)
         if iy < -pislquant:
             seq.add_block(gx)
