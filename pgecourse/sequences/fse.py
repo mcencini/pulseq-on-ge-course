@@ -1,4 +1,4 @@
-"""2D CPMG fast spin echo (notebook 04)."""
+"""2D CPMG fast spin echo (notebook 06)."""
 
 import numpy as np
 import pypulseq as pp

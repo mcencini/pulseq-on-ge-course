@@ -1,7 +1,7 @@
 # %% [markdown]
-# # 05 · Timing: an EPI train in one segment
+# # 07 · Timing: an EPI train in one segment
 #
-# Same idea as notebook 04, on a single-shot 2D EPI with fat saturation. An EPI
+# Same idea as notebook 06, on a single-shot 2D EPI with fat saturation. An EPI
 # readout is a train of short lines; whatever is added between them adds up
 # over the whole train.
 

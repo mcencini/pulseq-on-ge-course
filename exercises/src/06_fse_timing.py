@@ -1,5 +1,5 @@
 # %% [markdown]
-# # 04 · Timing: an FSE echo train in one segment
+# # 06 · Timing: an FSE echo train in one segment
 #
 # Inside a segment the sequencer plays the blocks back to back, and gradients
 # may run across block boundaries. Between two segment instances it stops:

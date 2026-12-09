@@ -1,4 +1,4 @@
-"""Single-shot 2D EPI with fat saturation (notebook 05)."""
+"""Single-shot 2D EPI with fat saturation (notebook 07)."""
 
 import numpy as np
 import pypulseq as pp

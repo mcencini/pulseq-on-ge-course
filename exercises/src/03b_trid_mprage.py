@@ -174,7 +174,7 @@ print("pge2.validate:", pge2.validate(psq, sys_ge))
 
 # %% [markdown]
 # Every check passes: two segments of 3 and 257 blocks. This is a valid
-# placement, and it is what an FSE echo train needs (notebook 04): the
+# placement, and it is what an FSE echo train needs (notebook 06): the
 # gradients can run across the TRs of the train with no gap between them.
 # But, as in case A, the segment grows with the readout train, and an MPRAGE
 # train can be much longer than an FSE echo train. An MPRAGE does not need
