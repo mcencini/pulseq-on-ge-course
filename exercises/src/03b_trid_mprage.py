@@ -141,6 +141,48 @@ except pge2.PGE2Error as err:
 # instance cannot gain a block.
 
 # %% [markdown]
+# ## Case C: preparation and the whole readout train
+#
+# Two TRIDs again, but the second one only on the first readout TR of the
+# shot. The whole readout train, with the recovery delay, is now one segment.
+
+# %%
+seq_c = pp.Sequence(system)
+rf_phase = rf_increment = 0.0
+for iz in range(nz):
+    seq_c.add_block(rf_inv, TRID[0])
+    seq_c.add_block(gz_inv_spoil)
+    seq_c.add_block(pp.make_delay(ti_delay))
+    for iy in range(ny):
+        rf.phase_offset = adc.phase_offset = np.deg2rad(rf_phase)
+        rf_increment = (rf_increment + 117) % 360
+        rf_phase = (rf_phase + rf_increment) % 360
+        sy, sz = ky[iy] / gy_pe.area, kz[iz] / gz_pe.area
+        if iy == 0:
+            seq_c.add_block(rf, TRID[1])  # first readout TR only
+        else:
+            seq_c.add_block(rf)
+        seq_c.add_block(gx_pre, pp.scale_grad(gy_pe, sy), pp.scale_grad(gz_pe, sz))
+        seq_c.add_block(gx, adc)
+        seq_c.add_block(gx_spoil, pp.scale_grad(gy_pe, -sy), pp.scale_grad(gz_pe, -sz))
+    seq_c.add_block(pp.make_delay(rec_delay))
+
+psq = pulseg.fromSeq(seq_c)
+print(psq)
+print(pge2.check(psq, sys_ge))
+print("pge2.validate:", pge2.validate(psq, sys_ge))
+
+# %% [markdown]
+# Every check passes: two segments of 3 and 257 blocks. This is a valid
+# placement, and it is what an FSE echo train needs (notebook 04): the
+# gradients can run across the TRs of the train with no gap between them.
+# But, as in case A, the segment grows with the readout train, and an MPRAGE
+# train can be much longer than an FSE echo train. An MPRAGE does not need
+# tight spacing between its readout TRs, so the 117 µs gap of a segment per
+# readout TR (below) costs little, and keeps the segments small whatever the
+# matrix.
+
+# %% [markdown]
 # ## Your turn
 #
 # Add the labels so that there are three segments: the inversion with its
@@ -203,8 +245,10 @@ print("pge2.validate:", pge2.validate(psq, sys_ge))
 # %% [markdown]
 # ## Take-home
 #
-# - One TRID per shot is valid, but the segment grows with the readout train
-#   and may exceed the sequencer's instruction memory.
+# - One TRID per shot, or one segment for the whole readout train, is valid,
+#   but the segment grows with the readout train and may exceed the
+#   sequencer's instruction memory. Keep a train in one segment only when its
+#   timing needs it (FSE, EPI).
 # - Give each kind of TR its own TRID, and long waits their own pure delay
 #   segment.
 # - The number of base blocks does not change between placements; only the
